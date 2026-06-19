@@ -1,8 +1,13 @@
 #!/usr/bin/env python
+"""
+SCOME KNUST Study Hub - Telegram Bot
+Deployed on Render.com
+"""
+
 import logging
-import threading
 import os
-from flask import Flask, request
+import asyncio
+from flask import Flask
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
 
@@ -175,8 +180,8 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def error_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     logger.warning(f"Update {update} caused error {context.error}")
 
-# ============ RUN BOT AND FLASK TOGETHER ============
-def run_bot():
+# ============ RUN THE BOT ============
+async def run_bot():
     """Starts the Telegram bot"""
     try:
         # Create the application
@@ -189,11 +194,23 @@ def run_bot():
         app.add_handler(CallbackQueryHandler(button_handler))
         app.add_error_handler(error_handler)
         
-        logger.info("🚀 Telegram bot is running!")
-        app.run_polling()
+        logger.info("🚀 Telegram bot is starting...")
+        
+        # Start the bot
+        await app.initialize()
+        await app.start()
+        await app.updater.start_polling()
+        
+        logger.info("✅ Telegram bot is running!")
+        
+        # Keep the bot running
+        while True:
+            await asyncio.sleep(3600)  # Sleep for 1 hour
+            
     except Exception as e:
         logger.error(f"Error starting bot: {e}")
 
+# ============ FLASK HEALTH CHECK ============
 @flask_app.route('/')
 @flask_app.route('/health')
 def health_check():
@@ -202,11 +219,29 @@ def health_check():
 
 # ============ MAIN ============
 if __name__ == "__main__":
-    # Start the bot in a background thread
-    bot_thread = threading.Thread(target=run_bot, daemon=True)
-    bot_thread.start()
-    
-    # Start the Flask server for Render
+    # Get port from environment
     port = int(os.environ.get("PORT", 5000))
-    logger.info(f"🌐 Starting Flask server on port {port}")
-    flask_app.run(host="0.0.0.0", port=port)
+    
+    # Create and start the event loop for the bot
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    
+    # Start the bot in the background
+    bot_task = loop.create_task(run_bot())
+    
+    # Start Flask in a separate thread
+    import threading
+    def run_flask():
+        flask_app.run(host="0.0.0.0", port=port)
+    
+    flask_thread = threading.Thread(target=run_flask)
+    flask_thread.daemon = True
+    flask_thread.start()
+    
+    logger.info(f"🌐 Flask server running on port {port}")
+    
+    # Run the event loop forever
+    try:
+        loop.run_forever()
+    except KeyboardInterrupt:
+        logger.info("Bot stopped by user")
