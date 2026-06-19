@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 # Create a Flask app for Render's health check
 flask_app = Flask(__name__)
 
-# ============ KEYBOARD FUNCTIONS (SAME AS BEFORE) ============
+# ============ KEYBOARD FUNCTIONS ============
 def get_main_menu():
     keyboard = []
     row = []
@@ -58,7 +58,7 @@ def get_resources_menu(class_level, course_name):
     keyboard.append([InlineKeyboardButton("🏠 Main Menu", callback_data="back_to_main")])
     return InlineKeyboardMarkup(keyboard)
 
-# ============ BOT COMMAND HANDLERS (SAME AS BEFORE) ============
+# ============ BOT COMMAND HANDLERS ============
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     first_name = user.first_name
@@ -171,18 +171,28 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             parse_mode="Markdown"
         )
 
+# ============ ERROR HANDLER ============
+async def error_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    logger.warning(f"Update {update} caused error {context.error}")
+
 # ============ RUN BOT AND FLASK TOGETHER ============
 def run_bot():
-    """Starts the Telegram bot in a separate thread"""
-    app = Application.builder().token(BOT_TOKEN).build()
-    
-    app.add_handler(CommandHandler("start", start_command))
-    app.add_handler(CommandHandler("help", help_command))
-    app.add_handler(CommandHandler("classes", classes_command))
-    app.add_handler(CallbackQueryHandler(button_handler))
-    
-    logger.info("🚀 Telegram bot is running!")
-    app.run_polling()
+    """Starts the Telegram bot"""
+    try:
+        # Create the application
+        app = Application.builder().token(BOT_TOKEN).build()
+        
+        # Add handlers
+        app.add_handler(CommandHandler("start", start_command))
+        app.add_handler(CommandHandler("help", help_command))
+        app.add_handler(CommandHandler("classes", classes_command))
+        app.add_handler(CallbackQueryHandler(button_handler))
+        app.add_error_handler(error_handler)
+        
+        logger.info("🚀 Telegram bot is running!")
+        app.run_polling()
+    except Exception as e:
+        logger.error(f"Error starting bot: {e}")
 
 @flask_app.route('/')
 @flask_app.route('/health')
